@@ -128,8 +128,44 @@ bash test.sh
 ```
 
 The output names include compression settings and the actual number of evaluated rows:
-- `nq_inference_results_c<compression-rate>_k<keep-ratio>_<count>.jsonl`: question, prediction, references, per-example EM, and per-example F1.
-- `nq_inference_metrics_c<compression-rate>_k<keep-ratio>_<count>.json`: total sample count, average EM, and average F1.
+- `nq_inference_results_c<compression-rate>_k<keep-ratio>_<count>.jsonl`: question, prediction, references, and per-example scores.
+- `nq_inference_metrics_c<compression-rate>_k<keep-ratio>_<count>.json`: total sample count and mean scores.
+
+### QA scoring
+
+Inference saves four scores per prediction. The summary reports the mean of each
+score across examples on a 0–1 scale, using the corresponding `avg_` prefix.
+
+| Field | Reference policy | Matching rule |
+| --- | --- | --- |
+| `em` | Any reference | Strict equality of normalized strings |
+| `f1` | Best reference | Token overlap F1 with repeated tokens counted |
+| `subspan_em` | Any reference | A nonempty normalized reference occurs anywhere in the normalized prediction |
+| `first_ref_f1` | First reference only | Token F1 with the special-answer rules below |
+
+The first two fields retain the existing scoring rules. The last two are
+diagnostics based on [the earlier RAM scorer](https://github.com/Twilightaaa/RAM/blob/8e607055ad96571712e4cb707fd629f49ef77d64/metrics.py#L29-L81).
+The earlier scorer called substring matching `accuracy`. Here an empty normalized
+reference is excluded from substring matching to avoid a hit on every prediction.
+The substring check has no word-boundary constraint. For `first_ref_f1`, an
+empty normalized reference scores zero. If either side is `yes`, `no` or
+`noanswer`, any mismatch scores zero.
+
+For example, predicting `USA` for `["United States of America", "USA"]` gives
+`em=1`, `f1=1`, `subspan_em=1` and `first_ref_f1=0`. Preserve reference order
+and report the field names when comparing runs. These diagnostics alone cannot
+establish which scoring protocol produced a previously published result.
+
+Rescore an existing JSONL file containing `prediction` and `answers` with the Python
+standard library. The command prints fresh means and leaves the input untouched.
+Use `--ram-batches` for older `QA.py` JSON arrays with parallel `generation` and
+`answers` lists per batch.
+
+```bash
+python qa_metrics.py path/to/results.jsonl
+python qa_metrics.py --ram-batches path/to/old_QA_output.json
+python -m unittest discover -s tests
+```
 
 ## Main Launcher Variables
 

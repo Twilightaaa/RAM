@@ -14,7 +14,7 @@ from tqdm import tqdm
 from transformers import AutoTokenizer, HfArgumentParser
 
 from data_utils import prepare_nq_example
-from eval_utils import compute_exact, compute_f1
+from qa_metrics import score_qa, summarize
 from ram_modeling import DataArguments, ModelArguments, RAM, TrainingArguments
 
 
@@ -127,20 +127,11 @@ def collate_batch(rows, tokenizer, max_length):
 
 
 def compute_metrics(results):
-    enriched = []
-    for result in results:
-        prediction = result["prediction"]
-        answers = result["answers"]
-        em = max(compute_exact(answer, prediction) for answer in answers)
-        f1 = max(compute_f1(prediction, answer) for answer in answers)
-        enriched.append({**result, "em": em, "f1": f1})
-    count = len(enriched)
-    summary = {
-        "total_samples": count,
-        "avg_em": sum(row["em"] for row in enriched) / count if count else 0.0,
-        "avg_f1": sum(row["f1"] for row in enriched) / count if count else 0.0,
-    }
-    return summary, enriched
+    enriched = [
+        {**row, **score_qa(row["prediction"], row["answers"])}
+        for row in results
+    ]
+    return summarize(enriched), enriched
 
 
 def main():
